@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTH_TOKEN_RESPONSE, CREDENTIALS, MockHttpClient } from './helpers.js';
 import {
   buildAuthorizationUrl,
@@ -7,7 +10,9 @@ import {
   GoogleAuthorizer,
   GOOGLE_MCP_SCOPES,
   LoopbackRedirectListener,
+  saveEnvValue,
   type AuthorizationRedirect,
+  type RedirectListener,
 } from '../src/google-auth.js';
 
 describe('GoogleAuthClient', () => {
@@ -37,6 +42,17 @@ describe('GoogleAuthClient', () => {
     expect(http.requests).toHaveLength(1);
   });
 
+  it('shares a single refresh between concurrent callers', async () => {
+    const http = new MockHttpClient();
+    http.respond(200, AUTH_TOKEN_RESPONSE(3600));
+    const client = new GoogleAuthClient(http, CREDENTIALS);
+
+    const [first, second] = await Promise.all([client.getAccessToken(), client.getAccessToken()]);
+
+    expect([first, second]).toEqual(['at-1', 'at-1']);
+    expect(http.requests).toHaveLength(1);
+  });
+
   it('includes a descriptive error when the refresh fails', async () => {
     const http = new MockHttpClient();
     http.respond(400, { error: 'invalid_grant', error_description: 'Token has expired' });
@@ -55,6 +71,82 @@ describe('GoogleAuthClient', () => {
     const client = new GoogleAuthClient(http, CREDENTIALS);
 
     await expect(client.getAccessToken()).rejects.toThrow('missing access_token');
+  });
+
+  it('rejects token responses with non-JSON bodies', async () => {
+    const http = new MockHttpClient();
+    http.respond(200, '<html>Not JSON</html>');
+    const client = new GoogleAuthClient(http, CREDENTIALS);
+
+    await expect(client.getAccessToken()).rejects.toThrow('missing access_token');
+  });
+
+  it('describes HTTP failures when the token response is not JSON', async () => {
+    const http = new MockHttpClient();
+    http.respond(502, '<html>Bad gateway</html>');
+    const client = new GoogleAuthClient(http, CREDENTIALS);
+
+    await expect(client.getAccessToken()).rejects.toThrow(
+      'Google OAuth token refresh failed: HTTP 502',
+    );
+  });
+});
+
+describe('GoogleAuthClient token expiry', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('refreshes 60 seconds before the token expires', async () => {
+    const http = new MockHttpClient();
+    http.respond(200, AUTH_TOKEN_RESPONSE(3600));
+    http.respond(200, AUTH_TOKEN_RESPONSE(3600));
+    const client = new GoogleAuthClient(http, CREDENTIALS);
+
+    await client.getAccessToken();
+    vi.advanceTimersByTime(3539_000);
+    await client.getAccessToken();
+    expect(http.requests).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await client.getAccessToken();
+    expect(http.requests).toHaveLength(2);
+  });
+
+  it('never caches a short-lived token for less than 30 seconds', async () => {
+    const http = new MockHttpClient();
+    http.respond(200, AUTH_TOKEN_RESPONSE(45));
+    http.respond(200, AUTH_TOKEN_RESPONSE(45));
+    const client = new GoogleAuthClient(http, CREDENTIALS);
+
+    await client.getAccessToken();
+    vi.advanceTimersByTime(29_000);
+    await client.getAccessToken();
+    expect(http.requests).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await client.getAccessToken();
+    expect(http.requests).toHaveLength(2);
+  });
+
+  it('assumes a one-hour expiry when expires_in is missing', async () => {
+    const http = new MockHttpClient();
+    http.respond(200, { access_token: 'at-1' });
+    http.respond(200, { access_token: 'at-1' });
+    const client = new GoogleAuthClient(http, CREDENTIALS);
+
+    await client.getAccessToken();
+    vi.advanceTimersByTime(3539_000);
+    await client.getAccessToken();
+    expect(http.requests).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await client.getAccessToken();
+    expect(http.requests).toHaveLength(2);
   });
 });
 
@@ -75,7 +167,7 @@ describe('buildAuthorizationUrl', () => {
   });
 });
 
-class FakeRedirectListener {
+class FakeRedirectListener implements RedirectListener {
   readonly startedPorts: number[] = [];
   readonly closed: boolean[] = [];
   private responder: (() => AuthorizationRedirect) | null = null;
@@ -89,7 +181,7 @@ class FakeRedirectListener {
     return this.startedPorts[this.startedPorts.length - 1];
   }
 
-  async waitForAuthorization(): Promise<AuthorizationRedirect> {
+  async waitForAuthorization(_timeoutMs: number): Promise<AuthorizationRedirect> {
     if (!this.responder) {
       throw new Error('No responder configured');
     }
@@ -104,30 +196,26 @@ class FakeRedirectListener {
 describe('GoogleAuthorizer', () => {
   const credentials = { ...CREDENTIALS, refreshToken: '' };
 
+  // authorize() prints the consent URL; capture it instead of leaking to output.
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('exchanges the authorization code and validates state', async () => {
     const http = new MockHttpClient();
     http.respond(200, { access_token: 'x', refresh_token: 'new-refresh' });
     const listener = new FakeRedirectListener();
     listener.setResponder(() => ({ code: 'auth-code', error: null, state: 'expected-state' }));
 
-    let usedUrl = '';
-    const authorizer = new GoogleAuthorizer(
-      http as never,
-      listener as never,
-      () => 'expected-state',
-    );
-    const originalWarn = process.stdout.write.bind(process.stdout);
-    process.stdout.write = (chunk: unknown): boolean => {
-      usedUrl = String(chunk);
-      return true;
-    };
-    try {
-      const token = await authorizer.authorize(credentials);
-      expect(token).toBe('new-refresh');
-    } finally {
-      process.stdout.write = originalWarn;
-    }
+    const authorizer = new GoogleAuthorizer(http, listener, () => 'expected-state');
+    const token = await authorizer.authorize(credentials);
+    expect(token).toBe('new-refresh');
 
+    const usedUrl = String(vi.mocked(process.stdout.write).mock.calls[0]?.[0]);
     expect(usedUrl).toContain('https://accounts.google.com/o/oauth2/v2/auth?');
     const parsed = new URL(usedUrl.trim().split('\n').pop() ?? '');
     expect(parsed.searchParams.get('state')).toBe('expected-state');
@@ -146,7 +234,7 @@ describe('GoogleAuthorizer', () => {
     const listener = new FakeRedirectListener();
     listener.setResponder(() => ({ code: null, error: 'access_denied', state: 's' }));
 
-    const authorizer = new GoogleAuthorizer(http as never, listener as never, () => 's');
+    const authorizer = new GoogleAuthorizer(http, listener, () => 's');
     await expect(authorizer.authorize(credentials)).rejects.toThrow('access_denied');
   });
 
@@ -155,7 +243,7 @@ describe('GoogleAuthorizer', () => {
     const listener = new FakeRedirectListener();
     listener.setResponder(() => ({ code: 'c', error: null, state: 'other' }));
 
-    const authorizer = new GoogleAuthorizer(http as never, listener as never, () => 's');
+    const authorizer = new GoogleAuthorizer(http, listener, () => 's');
     await expect(authorizer.authorize(credentials)).rejects.toThrow('state mismatch');
   });
 
@@ -165,21 +253,65 @@ describe('GoogleAuthorizer', () => {
     const listener = new FakeRedirectListener();
     listener.setResponder(() => ({ code: 'c', error: null, state: 's' }));
 
-    const authorizer = new GoogleAuthorizer(http as never, listener as never, () => 's');
+    const authorizer = new GoogleAuthorizer(http, listener, () => 's');
     await expect(authorizer.authorize(credentials)).rejects.toThrow(
       'did not return a refresh token',
+    );
+  });
+
+  it('fails when the code exchange responds with an OAuth error', async () => {
+    const http = new MockHttpClient();
+    http.respond(400, { error: 'invalid_grant', error_description: 'Code expired' });
+    const listener = new FakeRedirectListener();
+    listener.setResponder(() => ({ code: 'expired-code', error: null, state: 's' }));
+
+    const authorizer = new GoogleAuthorizer(http, listener, () => 's');
+    await expect(authorizer.authorize(credentials)).rejects.toThrow(
+      'Google OAuth code exchange failed: Code expired',
     );
   });
 
   it('fails fast when client credentials are missing', async () => {
     const http = new MockHttpClient();
     const listener = new FakeRedirectListener();
-    const authorizer = new GoogleAuthorizer(http as never, listener as never);
+    const authorizer = new GoogleAuthorizer(http, listener);
 
     await expect(
       authorizer.authorize({ clientId: '', clientSecret: '', refreshToken: '' }),
     ).rejects.toThrow('Set GOOGLE_CLIENT_ID');
     expect(listener.startedPorts).toHaveLength(0);
+  });
+});
+
+describe('saveEnvValue', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'google-mcp-server-tests-'));
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('replaces an existing key while preserving other lines', async () => {
+    const envFile = join(dir, 'replace.env');
+    writeFileSync(envFile, 'GOOGLE_CLIENT_ID="client-id"\nGOOGLE_REFRESH_TOKEN="previous"\n');
+
+    await saveEnvValue('GOOGLE_REFRESH_TOKEN', 'new-token', envFile);
+
+    const content = readFileSync(envFile, 'utf8');
+    expect(content).toContain('GOOGLE_CLIENT_ID="client-id"');
+    expect(content).toContain('GOOGLE_REFRESH_TOKEN="new-token"');
+    expect(content).not.toContain('previous');
+    expect(content.endsWith('\n')).toBe(true);
+    expect(statSync(envFile).mode & 0o777).toBe(0o600);
+  });
+
+  it('creates a missing file with owner-only permissions', async () => {
+    const envFile = join(dir, 'created.env');
+
+    await saveEnvValue('GOOGLE_REFRESH_TOKEN', 'fresh-token', envFile);
+
+    const content = readFileSync(envFile, 'utf8');
+    expect(content.trim()).toBe('GOOGLE_REFRESH_TOKEN="fresh-token"');
+    expect(statSync(envFile).mode & 0o777).toBe(0o600);
   });
 });
 

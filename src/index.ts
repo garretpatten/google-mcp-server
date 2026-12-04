@@ -2,8 +2,8 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { loadCredentials, loadEnv } from './config.js';
-import { FetchHttpClient } from './http.js';
+import { loadCredentials, loadEnv, type GoogleOAuthCredentials } from './config.js';
+import { FetchHttpClient, type HttpClient } from './http.js';
 import { GoogleAuthClient } from './google-auth.js';
 import { GoogleCalendarClient } from './google-calendar.js';
 import { GoogleTasksClient } from './google-tasks.js';
@@ -13,11 +13,13 @@ import { describeApiError } from './google-api.js';
 const SERVER_NAME = 'google-mcp-server';
 const SERVER_VERSION = '0.1.2';
 
-export function buildServer(): Server {
-  loadEnv();
-  const credentials = loadCredentials();
-
-  const http = new FetchHttpClient();
+/**
+ * Wires the Google clients and MCP request handlers onto a Server. The HTTP
+ * client and credentials are injected so tests can drive the full protocol
+ * surface hermetically; the CLI entry point supplies the real fetch-based
+ * client and environment-loaded credentials.
+ */
+export function buildServer(http: HttpClient, credentials: GoogleOAuthCredentials): Server {
   const auth = new GoogleAuthClient(http, credentials);
   const calendar = new GoogleCalendarClient(http, auth);
   const tasks = new GoogleTasksClient(http, auth);
@@ -74,7 +76,8 @@ function describeUnknownError(error: unknown): string {
 }
 
 async function main(): Promise<void> {
-  const server = buildServer();
+  loadEnv();
+  const server = buildServer(new FetchHttpClient(), loadCredentials());
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

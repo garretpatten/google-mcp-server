@@ -5,8 +5,6 @@ export interface AuthenticatedClient {
   getAccessToken(): Promise<string>;
 }
 
-const API_ERRORS_MAX_ITEMS = 3;
-
 /** Normalizes an error body from a Google REST API into a single message. */
 export function describeApiError(statusCode: number, body: string): string {
   let detail = '';
@@ -84,6 +82,7 @@ export abstract class GoogleApiBase {
     itemsKey = 'items',
   ): Promise<Record<string, unknown>[]> {
     const results: Record<string, unknown>[] = [];
+    const seenTokens = new Set<string>();
     let pageToken: string | null = null;
 
     while (true) {
@@ -101,24 +100,17 @@ export abstract class GoogleApiBase {
       if (typeof next !== 'string' || next.length === 0) {
         break;
       }
+      // A token that repeats would loop forever; fail loudly instead.
+      if (seenTokens.has(next)) {
+        throw new GoogleApiError(
+          `Google API returned page token '${next}' again for ${endpoint}; ` +
+            'refusing to fetch the same page repeatedly',
+        );
+      }
+      seenTokens.add(next);
       pageToken = next;
     }
 
     return results;
-  }
-
-  protected maxErrorDetail(errors: unknown): string {
-    if (Array.isArray(errors) && errors.length > 0) {
-      const shown = errors
-        .slice(0, API_ERRORS_MAX_ITEMS)
-        .map((item) => JSON.stringify(item))
-        .join('; ');
-      const more =
-        errors.length > API_ERRORS_MAX_ITEMS
-          ? ` (+${errors.length - API_ERRORS_MAX_ITEMS} more)`
-          : '';
-      return `${shown}${more}`;
-    }
-    return '';
   }
 }

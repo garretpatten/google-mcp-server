@@ -1,7 +1,7 @@
 import { createServer, Server } from 'node:http';
 import { readFileSync, writeFile, chmodSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { envFilePath } from './config.js';
 import type { GoogleOAuthCredentials } from './config.js';
 import type { HttpClient } from './http.js';
 
@@ -258,9 +258,15 @@ export class GoogleAuthorizer {
   }
 }
 
-/** Persists a single key in the project .env file, preserving all other lines. */
-export async function saveEnvValue(key: string, value: string): Promise<void> {
-  const envFile = envFileLocation();
+/**
+ * Persists a single key in the project .env file, preserving all other lines.
+ * The file location is injectable for tests; it defaults to the project .env.
+ */
+export async function saveEnvValue(
+  key: string,
+  value: string,
+  envFile: string = envFilePath(),
+): Promise<void> {
   let content = '';
   try {
     content = readFileSync(envFile, 'utf8');
@@ -288,12 +294,6 @@ export async function saveEnvValue(key: string, value: string): Promise<void> {
       }
     });
   });
-}
-
-function envFileLocation(): string {
-  const here = import.meta.dirname ?? process.cwd();
-  // src/google-auth.ts (tsx) and dist/google-auth.js both sit one level below the root.
-  return resolve(here, '..', '.env');
 }
 
 function parseJson(text: string): Record<string, unknown> {
