@@ -159,6 +159,38 @@ describe('GoogleCalendarClient.respond', () => {
   });
 });
 
+describe('GoogleCalendarClient.updateEvent', () => {
+  it('patches only provided fields to the encoded event URL', async () => {
+    const http = new MockHttpClient({ answerTokenRequests: true });
+    http.respond(200, { id: 'evt 1', summary: 'Renamed', status: 'confirmed' });
+    const client = makeClient(http);
+
+    const updated = await client.updateEvent({
+      calendarId: 'primary',
+      eventId: 'evt 1',
+      title: 'Renamed',
+    });
+
+    expect(updated).toEqual({ id: 'evt 1', summary: 'Renamed', status: 'confirmed' });
+    const request = http.requests[1];
+    expect(request.method).toBe('PATCH');
+    expect(request.url).toBe(
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events/evt%201?sendUpdates=none',
+    );
+    expect(request.headers['Content-Type']).toBe('application/json');
+    expect(JSON.parse(request.body ?? '{}')).toEqual({ summary: 'Renamed' });
+  });
+
+  it('rejects updates without an event id', async () => {
+    const http = new MockHttpClient({ answerTokenRequests: true });
+    const client = makeClient(http);
+
+    await expect(client.updateEvent({ calendarId: 'primary', title: 'No id' })).rejects.toThrow(
+      'eventId is required to update an event',
+    );
+  });
+});
+
 describe('GoogleCalendarClient.deleteEvent', () => {
   it('issues a DELETE with no body', async () => {
     const http = new MockHttpClient({ answerTokenRequests: true });

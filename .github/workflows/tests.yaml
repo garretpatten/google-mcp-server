@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Superseded runs (e.g. rapid PR pushes) are cancelled; master runs are not.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   test:
     name: 'Vitest Test Suite'
@@ -26,12 +31,13 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version-file: 'package.json'
+          cache: 'npm'
 
       - name: 'Install dependencies'
         run: npm ci
 
-      - name: 'Run tests'
-        run: npm test
+      - name: 'Run tests with coverage thresholds'
+        run: npm run test:coverage
 
       - name: 'Type check'
         run: npm run typecheck

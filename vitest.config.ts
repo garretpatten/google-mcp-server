@@ -9,6 +9,11 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**'],
       exclude: ['node_modules/**', 'dist/**'],
+      // Floors to keep regressions from landing; ratchet upward over time.
+      thresholds: {
+        statements: 70,
+        branches: 65,
+      },
     },
   },
 });

@@ -17,8 +17,12 @@ export function envFilePath(): string {
   return resolve(here, '..', '.env');
 }
 
-export function loadEnv(): void {
-  const path = envFilePath();
+/**
+ * Loads an environment file without overriding already-set variables. The
+ * path is injectable for tests; it defaults to the project .env, located the
+ * same way whether running from `src/` via tsx or from `dist/`.
+ */
+export function loadEnv(path: string = envFilePath()): void {
   if (!existsSync(path)) {
     return;
   }
