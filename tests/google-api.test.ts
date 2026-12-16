@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CREDENTIALS, MockHttpClient } from './helpers.js';
 import { GoogleAuthClient } from '../src/google-auth.js';
 import { GoogleCalendarClient } from '../src/google-calendar.js';
-import { describeApiError, GoogleApiError } from '../src/google-api.js';
+import { describeApiError, GoogleApiError, MAX_PAGINATION_PAGES } from '../src/google-api.js';
 
 function makeClient(http: MockHttpClient): GoogleCalendarClient {
   return new GoogleCalendarClient(http, new GoogleAuthClient(http, CREDENTIALS));
@@ -90,5 +90,41 @@ describe('pagination guard', () => {
       "returned page token 'token-a' again",
     );
     expect(http.requests).toHaveLength(4);
+  });
+
+  it('caps pagination at 100 pages', () => {
+    expect(MAX_PAGINATION_PAGES).toBe(100);
+  });
+
+  it('allows exactly the page limit when the last page has no next token', async () => {
+    const http = new MockHttpClient({ answerTokenRequests: true });
+    for (let i = 1; i <= MAX_PAGINATION_PAGES; i += 1) {
+      const last = i === MAX_PAGINATION_PAGES;
+      http.respond(200, {
+        items: [{ id: `e${i}` }],
+        ...(last ? {} : { nextPageToken: `token-${i}` }),
+      });
+    }
+    const client = makeClient(http);
+
+    const events = await client.listEvents({ calendarId: 'primary' });
+
+    expect(events).toHaveLength(MAX_PAGINATION_PAGES);
+    // One token refresh plus exactly the allowed number of pages.
+    expect(http.requests).toHaveLength(MAX_PAGINATION_PAGES + 1);
+  });
+
+  it('fails loudly when pagination would exceed the page limit', async () => {
+    const http = new MockHttpClient({ answerTokenRequests: true });
+    for (let i = 1; i <= MAX_PAGINATION_PAGES + 1; i += 1) {
+      http.respond(200, { items: [{ id: `e${i}` }], nextPageToken: `token-${i}` });
+    }
+    const client = makeClient(http);
+
+    const failure = client.listEvents({ calendarId: 'primary' });
+    await expect(failure).rejects.toBeInstanceOf(GoogleApiError);
+    await expect(failure).rejects.toThrow('exceeded the limit of 100 pages');
+    // One token refresh plus exactly 100 pages: page 101 was never fetched.
+    expect(http.requests).toHaveLength(MAX_PAGINATION_PAGES + 1);
   });
 });

@@ -24,6 +24,12 @@ export function describeApiError(statusCode: number, body: string): string {
 
 export class GoogleApiError extends Error {}
 
+/**
+ * Maximum number of pages fetched from one paged collection endpoint. Guards
+ * against an endpoint that keeps returning fresh page tokens forever.
+ */
+export const MAX_PAGINATION_PAGES = 100;
+
 /** Shared plumbing for Google REST API clients: bearer auth, paging, errors. */
 export abstract class GoogleApiBase {
   constructor(
@@ -75,7 +81,10 @@ export abstract class GoogleApiBase {
     }
   }
 
-  /** Fetches every page of a paged Google collection endpoint. */
+  /**
+   * Fetches every page of a paged Google collection endpoint, stopping after
+   * at most {@link MAX_PAGINATION_PAGES} pages.
+   */
   protected async fetchPagedCollection(
     endpoint: string,
     params: Record<string, string>,
@@ -84,6 +93,7 @@ export abstract class GoogleApiBase {
     const results: Record<string, unknown>[] = [];
     const seenTokens = new Set<string>();
     let pageToken: string | null = null;
+    let pagesFetched = 0;
 
     while (true) {
       const query = new URLSearchParams(params);
@@ -91,6 +101,7 @@ export abstract class GoogleApiBase {
         query.set('pageToken', pageToken);
       }
       const page = await this.getJson(`${endpoint}?${query.toString()}`);
+      pagesFetched += 1;
       const items = page[itemsKey];
       if (Array.isArray(items)) {
         results.push(...(items as Record<string, unknown>[]));
@@ -105,6 +116,13 @@ export abstract class GoogleApiBase {
         throw new GoogleApiError(
           `Google API returned page token '${next}' again for ${endpoint}; ` +
             'refusing to fetch the same page repeatedly',
+        );
+      }
+      // A stream of ever-new tokens would also never end; fail loudly at the cap.
+      if (pagesFetched >= MAX_PAGINATION_PAGES) {
+        throw new GoogleApiError(
+          `Google API pagination for ${endpoint} exceeded the limit of ` +
+            `${MAX_PAGINATION_PAGES} pages; refusing to fetch more pages`,
         );
       }
       seenTokens.add(next);

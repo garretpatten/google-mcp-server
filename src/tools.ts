@@ -96,7 +96,7 @@ const calendarRef = {
     'shared calendars others granted access to, and subscribed calendars all appear.',
 };
 
-const schema = {
+const calendarEventRefSchema = {
   type: 'object',
   properties: {
     calendarId: calendarRef,
@@ -289,7 +289,7 @@ export function buildTools(
     {
       name: 'calendar_event',
       description: 'Get full details of a single Google Calendar event.',
-      inputSchema: schema,
+      inputSchema: calendarEventRefSchema,
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -350,7 +350,7 @@ export function buildTools(
     {
       name: 'calendar_delete_event',
       description: 'Delete (cancel) a Google Calendar event.',
-      inputSchema: schema,
+      inputSchema: calendarEventRefSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,
