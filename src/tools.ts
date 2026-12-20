@@ -161,8 +161,14 @@ function trimEvent(event: Record<string, unknown>): Record<string, unknown> {
     end: raw.end,
     htmlLink: raw.htmlLink,
   };
-  if (raw.attendees !== undefined) {
-    trimmed.attendees = raw.attendees;
+  if (Array.isArray(raw.attendees)) {
+    // Trim to email + responseStatus; full attendee objects leak other
+    // people's calendar details (optional flags, self-organizer data) to the
+    // model without value.
+    trimmed.attendees = (raw.attendees as Array<Record<string, unknown>>).map((attendee) => ({
+      email: attendee.email,
+      responseStatus: attendee.responseStatus,
+    }));
   }
   return trimmed;
 }
@@ -191,9 +197,19 @@ function trimTask(task: Record<string, unknown>): Record<string, unknown> {
   return trimmed;
 }
 
+export interface BuildToolsOptions {
+  /**
+   * Drop every tool whose `annotations.readOnlyHint` is not true (MCP
+   * least-privilege posture for clients other than the owner's). The CLI sets
+   * it from `GOOGLE_MCP_READ_ONLY=1`.
+   */
+  readOnly?: boolean;
+}
+
 export function buildTools(
   calendar: GoogleCalendarClient,
   tasks: GoogleTasksClient,
+  options: BuildToolsOptions = {},
 ): ToolDefinition[] {
   const calendarEventInput = (args: Record<string, unknown>): EventInput => ({
     calendarId: str(args, 'calendarId'),
@@ -217,7 +233,7 @@ export function buildTools(
     status: optEnum(args, 'status', ['needsAction', 'completed']) as TaskInput['status'],
   });
 
-  return [
+  const tools: ToolDefinition[] = [
     {
       name: 'calendar_list',
       description:
@@ -601,6 +617,11 @@ export function buildTools(
       },
     },
   ];
+
+  if (options.readOnly === true) {
+    return tools.filter((tool) => tool.annotations?.readOnlyHint === true);
+  }
+  return tools;
 }
 
 export const READ_TOOL_NAMES = new Set([

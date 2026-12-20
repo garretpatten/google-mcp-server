@@ -274,8 +274,14 @@ export async function saveEnvValue(
     content = '';
   }
 
-  const lines = content.split('\n').filter((line) => !line.startsWith(`${key}=`));
-  lines.push(`${key}="${value}"`);
+  // Also replace `export KEY=` and whitespace-prefixed lines (Node's dotenv
+  // loader accepts both forms); otherwise the stale value stays loaded.
+  const lineFilter = new RegExp(`^\\s*(?:export\\s+)?${key}=`);
+  const lines = content.split('\n').filter((line) => !lineFilter.test(line));
+  // Escape backslashes and double quotes so the value survives round-trips
+  // through the double-quoted dotenv form.
+  const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  lines.push(`${key}="${escaped}"`);
 
   await new Promise<void>((resolve, reject) => {
     // Owner-only permissions so the client secret and refresh token in .env

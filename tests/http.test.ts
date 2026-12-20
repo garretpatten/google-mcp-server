@@ -52,4 +52,34 @@ describe('FetchHttpClient', () => {
     expect(signal).toBeInstanceOf(AbortSignal);
     expect(signal?.aborted).toBe(false);
   });
+
+  it('wraps fetch network failures with the host and cause', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      }),
+    );
+    const client = new FetchHttpClient();
+
+    await expect(
+      client.request('GET', 'https://api.example.test/calendar/v3/x', {}),
+    ).rejects.toThrow('Network request to api.example.test failed: fetch failed');
+  });
+
+  it('wraps timeout aborts as an explicit timeout error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const timeout = new Error('The operation was aborted due to timeout');
+        timeout.name = 'TimeoutError';
+        throw timeout;
+      }),
+    );
+    const client = new FetchHttpClient();
+
+    await expect(client.request('GET', 'https://api.example.test/x', {})).rejects.toThrow(
+      'Request to api.example.test timed out after 30s',
+    );
+  });
 });

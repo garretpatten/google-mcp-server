@@ -196,6 +196,11 @@ export function buildEventBody(input: EventInput): Record<string, unknown> {
     }
     const start = input.start;
     const end = input.end;
+    if (input.allDay === true && (start.includes('T') || end.includes('T'))) {
+      throw new Error(
+        `allDay events need date strings (YYYY-MM-DD), got '${start.includes('T') ? start : end}'. Omit allDay for date-time values.`,
+      );
+    }
     const key = input.allDay === true || !start.includes('T') ? 'date' : 'dateTime';
     event.start = key === 'date' ? { date: start } : { dateTime: start, timeZone: input.timezone };
     event.end = key === 'date' ? { date: end } : { dateTime: end, timeZone: input.timezone };

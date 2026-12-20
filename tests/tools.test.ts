@@ -183,6 +183,15 @@ describe('tool handlers (happy paths)', () => {
                 summary: 'Standup',
                 status: 'confirmed',
                 creator: { email: 'x@example.com' },
+                attendees: [
+                  {
+                    email: 'other@example.com',
+                    responseStatus: 'declined',
+                    self: false,
+                    additionalGuests: 2,
+                    comment: 'bringing snacks',
+                  },
+                ],
               },
             ],
           },
@@ -198,6 +207,9 @@ describe('tool handlers (happy paths)', () => {
         const [event] = output.events as Record<string, unknown>[];
         expect(event.id).toBe('e1');
         expect(event).not.toHaveProperty('creator');
+        expect(event.attendees).toEqual([
+          { email: 'other@example.com', responseStatus: 'declined' },
+        ]);
       },
     },
     {
