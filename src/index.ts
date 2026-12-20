@@ -9,8 +9,7 @@ import { FetchHttpClient, type HttpClient } from './http.js';
 import { GoogleAuthClient } from './google-auth.js';
 import { GoogleCalendarClient } from './google-calendar.js';
 import { GoogleTasksClient } from './google-tasks.js';
-import { buildTools, ToolArgumentError } from './tools.js';
-import { describeApiError } from './google-api.js';
+import { buildTools } from './tools.js';
 
 const SERVER_NAME = 'google-mcp-server';
 const SERVER_VERSION = '0.1.2';
@@ -21,11 +20,15 @@ const SERVER_VERSION = '0.1.2';
  * surface hermetically; the CLI entry point supplies the real fetch-based
  * client and environment-loaded credentials.
  */
-export function buildServer(http: HttpClient, credentials: GoogleOAuthCredentials): Server {
+export function buildServer(
+  http: HttpClient,
+  credentials: GoogleOAuthCredentials,
+  options: { readOnly?: boolean } = {},
+): Server {
   const auth = new GoogleAuthClient(http, credentials);
   const calendar = new GoogleCalendarClient(http, auth);
   const tasks = new GoogleTasksClient(http, auth);
-  const tools = buildTools(calendar, tasks);
+  const tools = buildTools(calendar, tasks, options);
 
   const server = new Server(
     { name: SERVER_NAME, version: SERVER_VERSION },
@@ -56,12 +59,7 @@ export function buildServer(http: HttpClient, credentials: GoogleOAuthCredential
       const text = await tool.handler(args);
       return { content: [{ type: 'text', text }] };
     } catch (error) {
-      const message =
-        error instanceof ToolArgumentError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : describeUnknownError(error);
+      const message = error instanceof Error ? error.message : String(error);
       return { content: [{ type: 'text', text: message }], isError: true };
     }
   });
@@ -69,17 +67,11 @@ export function buildServer(http: HttpClient, credentials: GoogleOAuthCredential
   return server;
 }
 
-function describeUnknownError(error: unknown): string {
-  if (error && typeof error === 'object' && 'statusCode' in error && 'body' in error) {
-    const { statusCode, body } = error as { statusCode: unknown; body: unknown };
-    return describeApiError(Number(statusCode), String(body));
-  }
-  return String(error);
-}
-
 async function main(): Promise<void> {
   loadEnv();
-  const server = buildServer(new FetchHttpClient(), loadCredentials());
+  const server = buildServer(new FetchHttpClient(), loadCredentials(), {
+    readOnly: process.env.GOOGLE_MCP_READ_ONLY === '1',
+  });
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

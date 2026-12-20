@@ -313,6 +313,34 @@ describe('saveEnvValue', () => {
     expect(content.trim()).toBe('GOOGLE_REFRESH_TOKEN="fresh-token"');
     expect(statSync(envFile).mode & 0o777).toBe(0o600);
   });
+
+  it('replaces export-prefixed and whitespace-prefixed lines', async () => {
+    const envFile = join(dir, 'export-prefixed.env');
+    writeFileSync(
+      envFile,
+      [
+        'export GOOGLE_CLIENT_ID="client-id"',
+        '  export GOOGLE_CLIENT_SECRET="secret"',
+        'GOOGLE_REFRESH_TOKEN="previous"',
+      ].join('\n'),
+    );
+
+    await saveEnvValue('GOOGLE_REFRESH_TOKEN', 'new-token', envFile);
+
+    const content = readFileSync(envFile, 'utf8');
+    expect(content).toContain('export GOOGLE_CLIENT_ID="client-id"');
+    expect(content).toContain('export GOOGLE_CLIENT_SECRET="secret"');
+    expect(content).not.toContain('previous');
+    expect(content).toContain('GOOGLE_REFRESH_TOKEN="new-token"');
+  });
+
+  it('escapes backslashes and double quotes in the value', async () => {
+    const envFile = join(dir, 'escaped.env');
+
+    await saveEnvValue('GOOGLE_REFRESH_TOKEN', 'to"ken\\part', envFile);
+
+    expect(readFileSync(envFile, 'utf8').trim()).toBe('GOOGLE_REFRESH_TOKEN="to\\"ken\\\\part"');
+  });
 });
 
 describe('LoopbackRedirectListener', () => {

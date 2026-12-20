@@ -124,6 +124,17 @@ describe('GoogleCalendarClient.createEvent', () => {
       'Both start and end must be provided',
     );
   });
+
+  it('rejects all-day events built from date-time strings', () => {
+    expect(() =>
+      buildEventBody({
+        calendarId: 'primary',
+        start: '2026-03-01T09:00:00',
+        end: '2026-03-01T10:00:00',
+        allDay: true,
+      }),
+    ).toThrow("allDay events need date strings (YYYY-MM-DD), got '2026-03-01T09:00:00'");
+  });
 });
 
 describe('GoogleCalendarClient.respond', () => {

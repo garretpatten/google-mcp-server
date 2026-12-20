@@ -22,8 +22,11 @@ const TOOL_NAMES = [
 ];
 
 /** Connects a real MCP Client to a hermetic in-memory buildServer instance. */
-async function connect(http: MockHttpClient): Promise<Client> {
-  const server = buildServer(http, CREDENTIALS);
+async function connect(
+  http: MockHttpClient,
+  options: Parameters<typeof buildServer>[2] = {},
+): Promise<Client> {
+  const server = buildServer(http, CREDENTIALS, options);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: 'test-client', version: '1.0.0' });
@@ -97,5 +100,34 @@ describe('MCP protocol boundary', () => {
 
     expect(result.isError).toBe(true);
     expect(firstText(result)).toContain("'calendarId'");
+  });
+
+  it('exposes only read tools in read-only mode', async () => {
+    const client = await connect(new MockHttpClient({ answerTokenRequests: true }), {
+      readOnly: true,
+    });
+
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'calendar_event',
+      'calendar_events',
+      'calendar_list',
+      'tasks_list_tasks',
+      'tasks_lists',
+    ]);
+  });
+
+  it('rejects write tools as unknown in read-only mode', async () => {
+    const http = new MockHttpClient({ answerTokenRequests: true });
+    const client = await connect(http, { readOnly: true });
+
+    const result = await client.callTool({
+      name: 'tasks_create',
+      arguments: { listId: 'l1', title: 'Dentist' },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toBe('Unknown tool: tasks_create');
+    expect(http.requests).toHaveLength(0);
   });
 });

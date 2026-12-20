@@ -98,6 +98,11 @@ configuration on this machine and reuses the same OAuth app as
    npm run build
    ```
 
+Optional: set `GOOGLE_MCP_READ_ONLY=1` in `.env` to hide every write tool
+(event/task create, update, delete, respond). The server then exposes only the
+read tools, which keeps it safe under MCP clients other than the owner's
+permission config.
+
 ## opencode integration
 
 Add the server to `opencode.jsonc`:
