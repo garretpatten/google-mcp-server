@@ -35,7 +35,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/garretpatten/google-mcp-server.git"
+    "url": "git+https://github.com/excubatio/google-mcp-server.git"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2"

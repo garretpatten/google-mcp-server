@@ -15,23 +15,23 @@ authenticating with a published Google OAuth app.
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/garretpatten/google-mcp-server?style=flat-square" alt="License" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/excubatio/google-mcp-server?style=flat-square" alt="License" /></a>
   <img src="https://img.shields.io/badge/transport-stdio-34A853?style=flat-square&logo=modelcontextprotocol&logoColor=white" alt="stdio transport" />
   <img src="https://img.shields.io/badge/runtime-node%20%3E%3D%2024-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24+" />
-  <a href="https://m8ven.ai/mcp/garretpatten/google-mcp-server?s=readme"
-      ><img src="https://m8ven.ai/badge/mcp/garretpatten/google-mcp-server?variant=live" alt="M8ven ⚡ Live: C · Emerging"
+  <a href="https://m8ven.ai/mcp/excubatio/google-mcp-server?s=readme"
+      ><img src="https://m8ven.ai/badge/mcp/excubatio/google-mcp-server?variant=live" alt="M8ven ⚡ Live: C · Emerging"
   /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/garretpatten/google-mcp-server/actions/workflows/tests.yaml"
-      ><img src="https://img.shields.io/github/actions/workflow/status/garretpatten/google-mcp-server/tests.yaml?branch=master&label=tests&logo=github&style=flat-square" alt="Tests workflow status"
+  <a href="https://github.com/excubatio/google-mcp-server/actions/workflows/tests.yaml"
+      ><img src="https://img.shields.io/github/actions/workflow/status/excubatio/google-mcp-server/tests.yaml?branch=master&label=tests&logo=github&style=flat-square" alt="Tests workflow status"
   /></a>
-  <a href="https://github.com/garretpatten/google-mcp-server/actions/workflows/quality-checks.yaml"
-      ><img src="https://img.shields.io/github/actions/workflow/status/garretpatten/google-mcp-server/quality-checks.yaml?branch=master&label=quality&logo=github&style=flat-square" alt="Quality checks workflow status"
+  <a href="https://github.com/excubatio/google-mcp-server/actions/workflows/quality-checks.yaml"
+      ><img src="https://img.shields.io/github/actions/workflow/status/excubatio/google-mcp-server/quality-checks.yaml?branch=master&label=quality&logo=github&style=flat-square" alt="Quality checks workflow status"
   /></a>
-  <a href="https://github.com/garretpatten/google-mcp-server/actions/workflows/security-guardrails.yaml"
-      ><img src="https://img.shields.io/github/actions/workflow/status/garretpatten/google-mcp-server/security-guardrails.yaml?branch=master&label=security&logo=github&style=flat-square" alt="Security guardrails workflow status"
+  <a href="https://github.com/excubatio/google-mcp-server/actions/workflows/security-guardrails.yaml"
+      ><img src="https://img.shields.io/github/actions/workflow/status/excubatio/google-mcp-server/security-guardrails.yaml?branch=master&label=security&logo=github&style=flat-square" alt="Security guardrails workflow status"
   /></a>
 </p>
 
@@ -41,11 +41,11 @@ authenticating with a published Google OAuth app.
 
 ## Overview
 
-[garretpatten/google-mcp-server](https://github.com/garretpatten/google-mcp-server) is a
+[excubatio/google-mcp-server](https://github.com/excubatio/google-mcp-server) is a
 [Model Context Protocol](https://modelcontextprotocol.io) server that lets an AI agent
 read and organize Google Calendar and Google Tasks. It is consumed by the opencode
 configuration on this machine and reuses the same OAuth app as
-[system-scripts/backups](https://github.com/garretpatten/system-scripts).
+[system-scripts/backups](https://github.com/excubatio/system-scripts).
 
 ## Features
 
@@ -76,7 +76,7 @@ configuration on this machine and reuses the same OAuth app as
 1. **Clone and install**
 
    ```sh
-   git clone https://github.com/garretpatten/google-mcp-server
+   git clone https://github.com/excubatio/google-mcp-server
    cd google-mcp-server
    npm install
    ```
